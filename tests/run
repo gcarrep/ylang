@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+export NODE_PATH="${NODE_PATH:-$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules}"
+export TMPDIR="$PWD/tests/local"
+mkdir -p "$TMPDIR"
+exec node "$@"

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#183328">
+<title>Ylang</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Walk through Ylang. Use WASD to move, drag to look around."></canvas>
+<header>
+  <svg width="38" height="38" viewBox="-20 -20 40 40" fill="none" stroke="currentColor" stroke-width="1.15" aria-hidden="true">
+    <defs><path id="petal" d="M0 -2 Q-9 -9 0 -18 Q8 -9 0 -2 L0 -11"/></defs>
+    <use href="#petal"/><use href="#petal" transform="rotate(60)"/><use href="#petal" transform="rotate(120)"/><use href="#petal" transform="rotate(180)"/><use href="#petal" transform="rotate(240)"/><use href="#petal" transform="rotate(300)"/>
+  </svg>
+  <div>Ylang</div>
+</header>
+<aside>
+  <button id="lights" title="Lighting (L)" aria-label="Lighting" aria-controls="light-menu" aria-expanded="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zm0 3h6m-5 3h4"/></svg></button>
+  <button id="baths" aria-controls="bath-menu" aria-expanded="false">Rooms <svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 1l5 5 5-5"/></svg></button>
+  <button id="help" title="Controls (H)" aria-label="Controls" aria-expanded="false">?</button>
+  <button id="full" title="Fullscreen (F)" aria-label="Fullscreen"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8V3H8 M12 3H17V8 M17 12V17H12 M8 17H3V12"/></svg></button>
+</aside>
+<section hidden id="bath-menu" aria-label="Bedrooms and bathrooms">
+  <button>Bedroom 1 · Shower <b>7</b></button>
+  <button>Bedroom 2 · Bath <b>8</b></button>
+  <button>Bedroom 3 · Shower &amp; WC <b>9</b></button>
+  <button>Bedroom 1 · WC</button>
+  <button>Bedroom 2 · WC</button>
+  <button>Guest WC</button>
+  <button>Bedroom 1</button>
+  <button>Bedroom 2</button>
+  <button>Bedroom 3</button>
+  <button>Kitchen</button>
+  <button>Laundry</button>
+</section>
+<section id="light-menu" hidden aria-label="Lighting"><h2>Lighting</h2>
+  <div class="times"><button data-day="1" aria-pressed="true">Day</button><button data-day=".18">Dusk</button><button data-day="0">Night</button></div>
+  <div class="masters"><button data-all="on">All on</button><button data-all="off">All off</button></div>
+  <div id="circuits"></div>
+</section>
+<output hidden id="light-status" role="status"></output>
+<section hidden id="guide">
+  <h2>Explore the villa</h2>
+  <p>Walk <b>W A S D</b></p><p>Look around <b>Drag / arrows</b></p><p>Walk faster <b>Shift</b></p><p>Change view <b>1 – 6</b></p><p>Reset <b>R</b></p>
+  <p>Bathrooms <b>7 – 9</b></p>
+  <div>Tap wall switches or use the bulb (L) for lighting and time of day. Use Rooms for bedrooms, bathrooms, kitchen and laundry. On touch screens, use the thumbstick to walk and drag elsewhere to look around. Doors open as you approach. Follow either side of the house uphill to enter.</div>
+</section>
+<div id="stick"><i></i></div>
+<footer>
+  <div id="hint"><b>W A S D</b> to walk &nbsp; · &nbsp; Drag to look</div>
+  <nav aria-label="Views">
+    <button id="reset" title="Reset view (R)" aria-label="Reset view"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65"><path d="M3 3V8H8 M3 8A7.2 7.2 0 1 1 4.5 15"/></svg></button>
+    <button>Garden</button><button>Terrace</button><button>Living</button><button>Bay</button><button>Entry</button><button>Below</button>
+  </nav>
+</footer>
+<div id="loading" role="status">Preparing the garden…</div>
+<script src="vendor/three.min.js"></script>
+<script src="daylight.js"></script>
+<script src="probe.js"></script>
+<script src="reflections.js"></script>
+<script src="scene.js"></script>
+<script src="villa.js"></script>
+<script src="surfaces.js"></script>
+<script src="island.js"></script>
+<script src="garden.js"></script>
+<script src="bathrooms.js"></script>
+<script src="custom.js"></script>
+<script src="daylight-runtime.js"></script>
+<script src="lighting.js"></script>
+<script src="walk.js"></script>
+</body>
+</html>
