@@ -42,5 +42,5 @@ for size in (.046,.083):
 c[:]=.17*c+.83*accum/weight
 # Prevent chroma ringing on packed tiny charts and retain bounce colour.
 rgb[:]=rgb*.64+.36*rgb.mean(axis=2,keepdims=True)
-subprocess.run(['magick','-size',f'{w}x{h}','-depth','8','rgb:-','png:tests/local/light.png'],
+subprocess.run(['magick','-size',f'{w}x{h}','-depth','8','rgb:-','-strip','png:tests/local/light.png'],
                input=np.clip(rgb,0,255).astype('uint8').tobytes(),check=True)

@@ -21,7 +21,7 @@ const $=id=>document.getElementById(id);
 const canvas=$('view'), scene=new T.Scene(), camera=new T.PerspectiveCamera(58,1,.035,1600);
 let renderer;
 try {renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})}
-catch(error){$('loading').textContent='WebGL 2 is unavailable. Enable graphics acceleration in Chrome and reopen this file.';throw error}
+catch(error){$('loading').textContent='WebGL 2 is unavailable. Enable graphics acceleration in your browser and reopen this file.';throw error}
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=T.PCFShadowMap;
 renderer.shadowMap.autoUpdate=false;

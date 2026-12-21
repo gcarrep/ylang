@@ -11,8 +11,7 @@
    const col=mat.color?.clone()||C(0xedc237);
    if(mat.map===woodMap)col.multiply(C(0xb77848));
    else if(mat.map&&mat.isMeshStandardMaterial&&!rgb)col.multiply(C(0xdec09b));
-   const isStructure=structure.includes(m),isDeck=m.name.startsWith('Filao');
-   const name=isStructure?(mat===wood?'wood':mat===paint?'walls':mat===limestone?'floor':'other'):(m.name||m.parent.name||'sofa');
+   const name=mat===wood?'wood':mat===paint?'walls':mat===limestone?'floor':'other';
    const color=i=>rgb?V().fromBufferAttribute(rgb,i).multiply(V(col.r,col.g,col.b)):V(col.r,col.g,col.b);
    const index=i=>g.index?g.index.getX(i):i;
    for(let instance=0;instance<(m.isInstancedMesh?m.count:1);instance++){
@@ -25,11 +24,11 @@
        for(const v of [a,b,c,color(index(j))])push(triangles,v);
      }
    }
-   if(m.isInstancedMesh||mat===shingles||mat===plain||mat.isMeshBasicMaterial||name.startsWith('Bosch'))continue;
+   if(m.isInstancedMesh||mat===shingles||mat===plain||mat.isMeshBasicMaterial)continue;
    const binding={id,count:p.count,uv:[]};
    const boxFaces=(g.type==='BoxGeometry'&&p.count===24)||g.type==='PlaneGeometry';
    if(!boxFaces&&!faces.has(m)){
-     if(!isDeck&&p.count<150)continue;
+     if(p.count<150)continue;
      binding.vertex=true;
      binding.start=points.length;
      for(let i=0;i<p.count;i++)points.push([pos(i),norm(i)]);
@@ -43,25 +42,20 @@
        const w=max(a.distanceTo(b),d.distanceTo(c)),h=max(a.distanceTo(d),b.distanceTo(c));
        if(min(w,h)<.006||max(w,h)<.046)continue;
        const normal=boxFaces?outward:outward?outward.clone().transformDirection(m.matrixWorld):norm(i);
-       if(isStructure){
-         if(y<-.003||y>4.62||z< -6.26||abs(x+.25)>4.84)continue;
-         if(mat===limestone){
-           if(y<.099)continue;
-           normal.set(0,1,0);
-         }
-         if(!outward){
-           if(mat.map===woodMap&&normal.y>0)normal.negate();
-           if(mat===paint&&normal.z>0)normal.negate();
-         }
-         if(y>2.6&&normal.y>.65&&mat.map===woodMap)continue;
-         if(y<.01&&normal.y<.8)continue;
-         if(mat===stucco&&y<.1)continue;
-       }else if(!outward&&!boxFaces){
-         // Upturned draining board, appliance fronts and folded edges.
-         if(abs(normal.y)>.65&&normal.y<0)normal.negate();
+       if(y<-.003||y>4.62||z< -6.26||abs(x+.25)>4.84)continue;
+       if(mat===limestone){
+         if(y<.099)continue;
+         normal.set(0,1,0);
        }
+       if(!outward){
+         if(mat.map===woodMap&&normal.y>0)normal.negate();
+         if(mat===paint&&normal.z>0)normal.negate();
+       }
+       if(y>2.6&&normal.y>.65&&mat.map===woodMap)continue;
+       if(y<.01&&normal.y<.8)continue;
+       if(mat===stucco&&y<.1)continue;
        if(normal.length()<.9)continue;
-       const rate=!isStructure?56:mat===limestone?62:y<.01?60:mat.map===woodMap?25:36;
+       const rate=mat===limestone?62:y<.01?60:mat.map===woodMap?25:36;
        const W=Math.ceil(w*rate)+1,H=Math.ceil(h*rate)+1;
        packed.push({i,W,H,verts,normal,binding,boxFaces});
        stats[name]=(stats[name]||0)+W*H;

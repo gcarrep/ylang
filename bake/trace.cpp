@@ -145,7 +145,9 @@ int main(int argc,char**argv){
  if(part) pixels=readFile<unsigned char>(raw.c_str());
  for(const auto&q:charts)total+=int(q.w*q.h);
  fprintf(stderr,"%ld samples x %d\n",total,samples);
- #pragma omp parallel for schedule(dynamic,4)
+ // Part zero contains the large continuous floor chart; keep the outer
+ // loop serial there so its nested row loop can use the thread budget.
+ #pragma omp parallel for if(part!=0) schedule(dynamic,4)
  for(size_t k=part;k<charts.size();k+=parts){
    auto&q=charts[k];int w=q.w,h=q.h;
    bool point=w==1;

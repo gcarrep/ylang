@@ -2,15 +2,16 @@
 set -eu
 mkdir -p tests/local
 export TMPDIR="$PWD/tests/local"
-export OMP_NUM_THREADS=6
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-2}"
+export OMP_THREAD_LIMIT="${OMP_THREAD_LIMIT:-$OMP_NUM_THREADS}"
 export OMP_MAX_ACTIVE_LEVELS=2
 node bake/export.cjs
 g++ -O3 -ffast-math -march=native -fopenmp bake/trace.cpp -lwebp -o tests/local/trace
-samples=${1:-48}
+samples=${1:-64}
 parts=${2:-24}
 for ((i=0;i<parts;i++)); do
   echo "Tracing $((i+1)) of $parts"
   tests/local/trace "$samples" "$i" "$parts"
 done
 python bake/filter.py "$samples"
-node bake/pack.cjs
+node bake/pack.cjs "$samples"

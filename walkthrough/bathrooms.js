@@ -230,7 +230,7 @@ const bathrooms=(()=>{
     pin([x,y+.003,z],[x,y+.004,z],r*.82,room.chrome,0xcdd3d7);
   }
   function toilet(width,offset=0,finish=shader(`col=vec3(.59,.58,.56)*corners(N)+.16*N.y+.06*daylight();`)){
-    // October entry WC: boxed cistern with a shallow ledge. Estimated dimensions.
+    // Entry WC: boxed cistern with a shallow ledge.
     const depth=.18,height=1.17;
     block(offset,height/2,depth/2,width,height,depth,.003,finish);
     footprint(offset,depth/2,width,depth);

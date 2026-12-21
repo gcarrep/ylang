@@ -16,7 +16,9 @@ const reflectionGLSL=`
 function installGlass(probe){
   bayGlass.uniforms.roomProbe={value:probe};
   bayGlass.uniforms.captureDay=daylightExposure;
-  bayGlass.fragmentShader=reflectionGLSL+`
+  window.Radiance.bindPlanar(bayGlass,'glass');
+  bayGlass.uniforms.radianceLinearCapture=window.Radiance.linearCapture;
+  bayGlass.fragmentShader='uniform float radianceLinearCapture;\n'+reflectionGLSL+window.Radiance.planarGLSL+`
     varying vec3 world;
     uniform sampler2D bay;
     void main(){
@@ -26,32 +28,15 @@ function installGlass(probe){
       vec2 uv=.5+vec2(eye.x,-eye.y+.015)/max(.43,cosI)*vec2(.25,.365);
       vec3 exterior=texture2D(bay,clamp(uv,.002,.998)).rgb*mix(.025,1.,captureDay);
       vec3 interior=studioReflection(world,vec3(-eye.xy,eye.z),.65);
+      interior=mix(interior,radiancePlanar(world,interior),.25);
       float front=step(0.,eye.z);
       vec3 c=mix(interior,exterior,front)*vec3(.86,.97,.95);
       // Alpha blending is in display space. The paired faces account for
       // reflections from the two air/glass boundaries.
       float coverage=mix(.042,.19,front)+.46*fresnel;
       gl_FragColor=vec4(c,coverage);
-      #include <colorspace_fragment>
+      if(radianceLinearCapture<.5){
+        #include <colorspace_fragment>
+      }
     }`;
-  // Screen and smoked glass use the same parallax correction as the worktops.
-  scene.traverse(m=>{
-    if(!m.isMesh)return;
-    const screen=m.parent.name.startsWith('Samsung ')&&m.material.isMeshBasicMaterial;
-    const tabletop=m.parent.name.startsWith('Olir ')&&Array.isArray(m.material);
-    if(!screen&&!tabletop)return;
-    const mat=screen?m.material:m.material[1];
-    mat.onBeforeCompile=s=>{
-      s.uniforms.roomProbe={value:probe};s.uniforms.captureDay=daylightExposure;
-      s.vertexShader='varying vec3 surfacePoint;\n'+s.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n surfacePoint=(modelMatrix*vec4(position,1.)).xyz;');
-      s.fragmentShader=reflectionGLSL+'varying vec3 surfacePoint;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
-        vec3 dir=normalize(surfacePoint-cameraPosition),planeNormal=${screen?'vec3(0.,0.,1.)':'vec3(0.,1.,0.)'};
-        vec3 image=studioReflection(surfacePoint,reflect(dir,planeNormal),${screen?'1.8':'.9'});
-        float shine=pow(1.-abs(dot(dir,planeNormal)),5.);
-        outgoingLight=outgoingLight*${screen?'.44':'.68'}+image*(${screen?'.064':'.18'}+.56*shine);
-        #include <opaque_fragment>`);
-    };
-    mat.customProgramCacheKey=()=>screen?'tv':'smoked';
-  });
 }

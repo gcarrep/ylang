@@ -123,7 +123,7 @@ function createLighting(){
   outlet(5.56,-.92,S,.4,1,true);outlet(-.84,.08,S,.4,1,true);
   outlet(-3.22,-9.73,N,.4,1,true);outlet(6.73,-8.23,N,.4,1,true);
 
-  // Dedicated appliance points behind the cabinetry. Heights are above tile.
+  // Electrical outlets around the shell.
   outlet(-4.47,-4.22,E,.30);outlet(-4.47,-3.39,E,.70);
   outlet(-4.47,-1.83,E,.70,2);outlet(-4.47,-1.83,E,2.30);
   outlet(-2.96,-.08,N,.70);outlet(-1.2325,-7.44,W,.70);
@@ -159,48 +159,29 @@ function createLighting(){
   for(const [i,z] of [[0,-1.65],[1,-3.91]])switches(-8.22,z,E,[readers[i],bed[0]],1.09);
   flush();seed=saved;
 
-  // Cache each fixture's footprint once. Channels represent floor, worktop
-  // and ceiling levels. Solid partition segments stop indirect spill.
-  const walls=wallPanels.filter(w=>w.lo<1.45&&w.hi>1.45);
-  function occluded(a,b,x,z){
-    for(const w of walls){
-      const start=w.side?a:b,delta=(w.side?x:z)-start;
-      if(abs(delta)<.0001)continue;
-      const f=(w.line-start)/delta;
-      if(f<=0||f>=1)continue;
-      const cross=w.side?b+f*(z-b):a+f*(x-a);
-      if(cross>w.m&&cross<w.n)return true;
-    }
-    return false;
-  }
-  const Wd=320,Ht=256,bytes=new Uint8Array(Wd*Ht*4);
-  const field=new T.DataTexture(bytes,Wd,Ht);
+  // Trace each lamp at four heights and cache diffuse floor, wall and roof bounce.
+  const walls=wallPanels;
+  function occluded(a,b,x,z){return villaLightRayOccluded(a,1.45,b,x,1.45,z,walls);}
+  const Wd=80,Ht=64,lampField=new Float32Array(Wd*Ht*4);
+  const half=typeof T.HalfFloatType!=='undefined'&&typeof T.DataUtils?.toHalfFloat==='function';
+  const bytes=half?new Uint16Array(lampField.length):new Uint8Array(lampField.length);
+  const field=new T.DataTexture(bytes,Wd,Ht,T.RGBAFormat,half?T.HalfFloatType:T.UnsignedByteType);
   field.minFilter=field.magFilter=T.LinearFilter;
-  for(const lamp of sources){
-    const {x,y,z,r,power}=lamp,patch=[];
-    for(let j=max(0,floor((z+11-r)*16));j<min(Ht,(z+11+r)*16);j++)
-      for(let i=max(0,floor((x+10-r)*16));i<min(Wd,(x+10+r)*16);i++){
-        const a=(i+.5)/16-10,b=(j+.5)/16-11,d=(x-a)**2+(z-b)**2;
-        if(d>=r*r||occluded(x,z,a,b))continue;
-        const fall=power*205*(1-d/(r*r))**2;
-        patch.push(4*(j*Wd+i),...[.1,1.25,2.53].map(h=>fall/(1+.35*(h-y)**2+.32*d)));
-      }
-    lamp.patch=patch;
-  }
+  const roof=(x,z)=>x>-4.55&&x<4.05&&z>-6.2&&z<0
+    ?max(roofLevel(x,z),z>valleyZ?gableAt(x):0):null;
+  for(const lamp of sources)lamp.patch=villaLightPatch(lamp,walls,Wd,Ht,4,roof);
   const exposure=daylightExposure;
   function update(){
-    bytes.fill(0);
+    lampField.fill(0);
     for(const group of circuits.values()){
       group.lens.color.set(group.on?0xffefbf:0xb8b6ae);
       group.rocker.color.set(group.on?0xffbf52:0x686864);
       group.button.setAttribute('aria-pressed',group.on);
       if(!group.on)continue;
-      for(const {patch} of group.points)for(let j=0;j<patch.length;j+=4)
-        for(let k=0;k<3;k++){
-          const index=patch[j]+k;
-          bytes[index]=min(255,bytes[index]+patch[j+1+k]);
-        }
+      for(const {patch} of group.points)for(let j=0;j<patch.length;j+=5)
+        for(let k=0;k<4;k++)lampField[patch[j]+k]+=patch[j+1+k];
     }
+    writeVillaLightField(lampField,bytes,half?T.DataUtils.toHalfFloat:null);
     field.needsUpdate=true;dirty=true;
   }
   // Keep the villa's existing material-specific shaders and ambient occlusion.
@@ -238,12 +219,36 @@ function createLighting(){
       s.fragmentShader='uniform float dayAmount; uniform sampler2D villaLight; varying vec3 villaPoint;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
         vec3 warm=vec3(1.,.68,.39);
         vec2 st=(villaPoint.xz+vec2(10.,11.))/vec2(20.,16.);
-        vec3 flux=texture2D(villaLight,st).rgb;
+        vec4 flux=texture2D(villaLight,st);
         float level=mix(mix(flux.r,flux.g,smoothstep(.1,1.25,villaPoint.y)),flux.b,smoothstep(1.25,2.53,villaPoint.y));
-        level*=smoothstep(-.18,.04,villaPoint.y)*(1.-smoothstep(2.6,4.8,villaPoint.y));
+        float roofHeight=4.72-max(abs(villaPoint.z+4.355)*(1.86/6.215),(abs(villaPoint.x)-5.72)*(1.86/3.64));
+        float gable=4.12-abs(villaPoint.x+.25)*(1.18/3.79);
+        if(villaPoint.z>(4.72-4.355*(1.86/6.215)-4.12)/(1.86/6.215))roofHeight=max(roofHeight,gable);
+        roofHeight=max(2.54,roofHeight);
+        level=mix(level,flux.a,smoothstep(2.53,roofHeight,villaPoint.y));
+        level*=smoothstep(-.18,.04,villaPoint.y)*(1.-smoothstep(4.8,5.2,villaPoint.y));
         level*=1.-smoothstep(.48,.5,max(abs(st.x-.5),abs(st.y-.5)));
+        // Reduce borrowed daylight in the rear bedroom and service rooms,
+        // while retaining a brighter pool near the bedroom's rear opening.
+        float rear=smoothstep(.65,.78,villaPoint.x)*(1.-smoothstep(4.10,4.24,villaPoint.x))
+          *smoothstep(-9.86,-9.68,villaPoint.z)*(1.-smoothstep(-5.10,-4.94,villaPoint.z))
+          *(1.-smoothstep(2.50,2.68,villaPoint.y));
+        float windowLight=exp(-max(0.,villaPoint.z+9.65)*.85);
+        float floorFacing=max(0.,inverseTransformDirection(normal,viewMatrix).y);
+        float rearGain=mix(.30,.48,windowLight)+.19*windowLight*floorFacing;
+        float service=smoothstep(-3.40,-3.18,villaPoint.x)*(1.-smoothstep(-1.27,-1.10,villaPoint.x))
+          *smoothstep(-9.80,-9.52,villaPoint.z)*(1.-smoothstep(-6.38,-6.20,villaPoint.z))
+          *(1.-smoothstep(2.50,2.68,villaPoint.y));
+        outgoingLight*=mix(1.,mix(1.,rearGain,rear)*(1.-.16*service),dayAmount);
         outgoingLight*=mix(vec3(.018,.032,.068),vec3(1.),dayAmount);
-        outgoingLight+=diffuseColor.rgb*warm*level*(1.45-.55*dayAmount);
+        vec2 texel=vec2(2./80.,2./64.);
+        float gx=texture2D(villaLight,st+vec2(texel.x,0.)).g-texture2D(villaLight,st-vec2(texel.x,0.)).g;
+        float gz=texture2D(villaLight,st+vec2(0.,texel.y)).g-texture2D(villaLight,st-vec2(0.,texel.y)).g;
+        float gy=mix((flux.g-flux.r)/1.15,(flux.b-flux.g)/1.28,smoothstep(.75,1.8,villaPoint.y));
+        gy=mix(gy,(flux.a-flux.b)/max(.3,roofHeight-2.53),smoothstep(2.53,roofHeight,villaPoint.y));
+        vec3 worldNormal=normalize(inverseTransformDirection(normal,viewMatrix));
+        float facing=.58+.30*clamp(2.*dot(worldNormal,vec3(gx,gy,gz)),-.7,1.);
+        outgoingLight+=diffuseColor.rgb*warm*level*facing*(1.30-.45*dayAmount);
         #include <opaque_fragment>`);
     };
   });
@@ -258,7 +263,7 @@ function createLighting(){
   const menu=$('light-menu'),btn=$('lights'),status=$('light-status');
   let timer;
   function show(visible){
-    if(visible){bathMenu(false);help(false)}
+    if(visible)closeOverlays();
     menu.hidden=!visible;btn.setAttribute('aria-expanded',visible);
   }
   function toggle(group){
@@ -314,5 +319,5 @@ function createLighting(){
     if(winner)toggle(winner);
   });
   update();
-  return {targets,circuits,sources,mode};
+  return {targets,circuits,sources,mode,field};
 }

@@ -24,7 +24,17 @@ async function prepareDaylight(){
         prior.call(original,shader,renderer); shader.uniforms.bakedLight={value:atlas};
         const header='uniform sampler2D bakedLight; varying vec3 gi; varying vec3 studyPoint;\n';
         shader.vertexShader=header+'attribute vec2 bakeUV;\n'+shader.vertexShader.replace('void main() {',`void main() { studyPoint=(modelMatrix*vec4(position,1.)).xyz; gi=${vertex?'texture2D(bakedLight,bakeUV).rgb':'vec3(bakeUV,0.)'};`);
-        shader.fragmentShader=header+shader.fragmentShader.replace('#include <opaque_fragment>',`if(gi.x>0.){vec3 indirect=${vertex?'gi':'texture2D(bakedLight,gi.xy).rgb'};indirect=indirect*indirect*2.007;float openAir=smoothstep(-.06,.35,studyPoint.z);vec3 irradiance=indirect*mix(${exposure.toFixed(2)},1.12,openAir);vec3 radiance=diffuseColor.rgb*irradiance+reflectedLight.directDiffuse*mix(1.65,.76,openAir)+reflectedLight.directSpecular;outgoingLight=1.04*(1.-exp(-radiance));}\n#include <opaque_fragment>`);
+        shader.fragmentShader=header+shader.fragmentShader.replace('#include <opaque_fragment>',`
+          if(gi.x>0.){
+            vec3 indirect=${vertex?'gi':'texture2D(bakedLight,gi.xy).rgb'};
+            indirect=indirect*indirect*2.007;
+            float openAir=smoothstep(-.06,.35,studyPoint.z);
+            vec3 irradiance=indirect*mix(${exposure.toFixed(2)},1.12,openAir);
+            vec3 radiance=diffuseColor.rgb*irradiance+reflectedLight.directDiffuse*mix(1.65,.76,openAir)+reflectedLight.directSpecular;
+            outgoingLight=1.04*(1.-exp(-radiance));
+          }
+          ${original===limestone?'outgoingLight=mix(outgoingLight,radiancePlanarRough(tilePos,outgoingLight,2.),.10);':''}
+          #include <opaque_fragment>`);
       };
       materials.set(key,mat);
     }

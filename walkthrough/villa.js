@@ -5,10 +5,16 @@ const refTarget=new T.WebGLRenderTarget(1152,768,{generateMipmaps:true,minFilter
 const clearGlass=new T.MeshBasicMaterial({
   color:0xbed0cb,transparent:true,opacity:.045,depthWrite:false,side:T.DoubleSide
 });
-// October walkthrough: light passes through the blades between dark rails.
+// Light passes through the blades between dark rails.
 const louvreGlass=new T.MeshBasicMaterial({
-  color:0xd5dfd7,side:T.DoubleSide
+  color:0x71847e,transparent:true,opacity:.27,depthWrite:false,side:T.DoubleSide
 });
+for(const glass of [clearGlass,louvreGlass])glass.onBeforeCompile=shader=>{
+  shader.uniforms.glassDay=daylightExposure;
+  shader.fragmentShader='uniform float glassDay;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    diffuseColor.rgb*=mix(vec3(.05,.07,.11),vec3(1.),glassDay);`);
+};
 const bayGlass=new T.ShaderMaterial({
   transparent:true,side:T.DoubleSide,depthWrite:false,
   uniforms:{bay:{value:refTarget.texture}},
@@ -92,9 +98,10 @@ paint.onBeforeCompile=shader=>{
 const limestone=solid(null,{emissive:0x93979c});
 limestone.onBeforeCompile=shader=>{
   shader.uniforms.roomMap={value:roomMap};
+  window.Radiance.bindPlanar(shader,'floor');
   shader.vertexShader='varying vec3 tilePos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\n tilePos=(modelMatrix*vec4(position,1.)).xyz;');
-  shader.fragmentShader='uniform sampler2D roomMap; varying vec3 tilePos;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  shader.fragmentShader=window.Radiance.planarGLSL+'uniform sampler2D roomMap; varying vec3 tilePos;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
     float front=tilePos.z+step(4.30,abs(tilePos.x));
     float daylight=exp(-abs(front)*.68);
     vec2 corner=texture2D(roomMap,(tilePos.xz+vec2(9.,10.2))/vec2(18.,11.)).rg;
@@ -103,12 +110,15 @@ limestone.onBeforeCompile=shader=>{
     #include <opaque_fragment>`);
 };
 const roofCenter=-4.355,roofPitch=1.86/6.215;
+const ridgeSlot={runs:[[-4.45,-2.60],[3.15,4.75]],depth:.22};
+let roofBackingMaterial;
 function roofLevel(x,z){
   return 4.72-max(abs(z-roofCenter)*roofPitch,(abs(x)-5.72)*1.86/3.64);
 }
 // Indirect light falls off behind the wall plates. Keep the visible
 // truss faces lit and fade the roof timbers deeper in the attic.
 wood.onBeforeCompile=shader=>{
+  shader.uniforms.ventTimberDay=daylightExposure;
   shader.vertexShader='varying vec3 timberPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\n timberPos=(modelMatrix*vec4(position,1.)).xyz;');
   shader.fragmentShader='varying vec3 timberPos;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
@@ -124,8 +134,8 @@ wood.onBeforeCompile=shader=>{
     // Limit the tint to the interior so exterior trim keeps its own finish.
     float roomRoof=smoothstep(2.52,2.66,pLoft.y)*smoothstep(-.18,.18,-pLoft.z)
                   *(1.-smoothstep(4.43,5.55,abs(pLoft.x+.25)));
-    vec3 honey=vec3(1.98,1.06,.47)*luminanceRoof;
-    outgoingLight=mix(outgoingLight,honey,.74*roomRoof);
+    vec3 honey=vec3(1.12,1.03,.91)*luminanceRoof;
+    outgoingLight=mix(outgoingLight,honey,.25*roomRoof);
     outgoingLight*=1.-.95*shadowLoft;
     // Daylight reflected by the terrace onto the underside of the eaves.
     // The time-of-day shader attenuates this along with the sun.
@@ -133,19 +143,28 @@ wood.onBeforeCompile=shader=>{
     eaveWash*=smoothstep(3.03,3.21,pLoft.y)*(1.-smoothstep(3.42,3.62,pLoft.y));
     eaveWash*=1.-smoothstep(4.05,4.54,abs(pLoft.x+.25));
     vec3 roofN=inverseTransformDirection(normal,viewMatrix);
-    outgoingLight+=vec3(1.,.76,.39)*eaveWash*(.24+.98*abs(roofN.y))*smoothstep(.02,.19,diffuseColor.r);
+    outgoingLight+=vec3(.47,.48,.42)*eaveWash*(.18+.48*abs(roofN.y))*smoothstep(.02,.19,diffuseColor.r);
     #include <opaque_fragment>`);
+  shader.fragmentShader='uniform float ventTimberDay;\n'+shader.fragmentShader.replace('#include <tonemapping_fragment>',`
+    float ventRange=max(smoothstep(-4.47,-4.43,timberPos.x)*(1.-smoothstep(-2.62,-2.58,timberPos.x)),
+      smoothstep(3.13,3.17,timberPos.x)*(1.-smoothstep(4.73,4.77,timberPos.x)));
+    float ventOffset=abs(timberPos.z+4.355);
+    float ventY=4.72-ventOffset*(1.86/6.215)-.09;
+    float ventGlow=ventRange*smoothstep(.84,.90,ventOffset)*(1.-smoothstep(1.04,1.10,ventOffset))
+      *(1.-smoothstep(.020,.035,abs(timberPos.y-ventY)));
+    gl_FragColor.rgb+=vec3(.55,.40,.21)*ventGlow*ventTimberDay;
+    #include <tonemapping_fragment>`);
 };
-// Cross-gable axis and intersection with the main pitch (October, 1:01).
+// Cross-gable axis and intersection with the main pitch.
 const gableX=-.25,gableY=4.12,gablePitch=(gableY-2.94)/3.79;
 const valleyZ=(roofLevel(0,0)-gableY)/roofPitch;
 const halfGable=z=>max(0,(gableY-roofLevel(0,z))/gablePitch);
 const gableAt=x=>gableY-abs(x-gableX)*gablePitch;
-// Finished tile surface is 100 mm above deck datum.
+// The continuous floor surface is 100 mm above deck datum.
 const livingWallHeight=2.50,partitionTop=.10+livingWallHeight;
 const ceilingFace=2.5375;
 // Only the exterior shell follows the hip. Interior partitions stop at
-// 2.50 m above the tiles, leaving a continuous open loft above the flat ceilings.
+// 2.50 m above the floor, leaving a continuous open loft above the flat ceilings.
 function wallHead(a,b,line,side,thick,lining){
   // The level top of the terrace wall leaves a daylight slot under
   // the common rafters. The centre still follows the cross-gable.
@@ -378,14 +397,15 @@ function interior(){
   });
   const backing=solid(shakes);
   backing.onBeforeCompile=wood.onBeforeCompile;
+  roofBackingMaterial=backing;
   const boards=batch(backing),boardDepth=.192;
   const pitchY=z=>roofLevel(0,z);
   for(const sign of [-1,1]){
     const span=sign>0?-roofCenter:roofCenter+9.65;
     const edge=z=>min(6.19,5.72+abs(z-roofCenter)*3.64/6.215);
     for(let i=0;i*boardDepth<span;i++){
-      const z1=roofCenter+sign*i*boardDepth;
-      const z2=roofCenter+sign*min(span,(i+1)*boardDepth);
+      const z1=roofCenter+sign*max(ridgeSlot.depth,i*boardDepth);
+      const z2=roofCenter+sign*max(ridgeSlot.depth,min(span,(i+1)*boardDepth));
       const y1=pitchY(z1)-.098,y2=pitchY(z2)-.098;
       const tint=C(0xfff9eb).multiplyScalar(rand(.89,1.13));
       const start=rand(),end=start+abs(z2-z1)/(4*boardDepth);
@@ -499,8 +519,7 @@ function villa(){
   along(-3.33,-8.29,-6.24,[pass(-7.78)]);
   along(-1.18,-9.65,-6.24);
   across(-3.33,.79,-6.24);
-  // Bedroom 3: shower access by the back window, wardrobe backing the
-  // recessed living alcove, then a door to the right of that wardrobe.
+  // Bedroom 3: shower access and the recessed living alcove.
   along(.79,-9.65,-4.36,[pass(-9.05,.93)]);
   // 2.29 m across the outside faces, including two 105 mm returns.
   across(.79,2.975,-5.00);
@@ -534,8 +553,15 @@ function villa(){
     const count=Math.round((front-back)/.128),pitch=(front-back)/count;
     for(let i=0;i<count;i++)box((l+r)/2,-.024,back+(i+.5)*pitch,r-l,.048,pitch-.004,C(0xffe5c2).multiplyScalar(rand(.75,1)),wood);
     for(let x=l+.15;x<r;x+=.45)box(x,-.115,(front+back)/2,.072,.145,front-back-.08,0x574a40,wood);
-    for(let x of [l+.09,r-.09])box(x,-.19,(front+back)/2,.18,.37,front-back-.015,sand,stucco);
+    for(let x of [l+.09,r-.09]){
+      const concrete=batch(stucco),first=concrete.pos.length;
+      box(x,-.19,(front+back)/2,.18,.37,front-back-.015,sand,stucco);
+      if(back===1)for(let j=first;j<concrete.pos.length;j+=3)
+        if(concrete.pos[j+1]<-.37)concrete.pos[j+1]+=.12*clamp((concrete.pos[j+2]-(back+.0075))/(front-back-.015));
+    }
+    const edge=batch(stucco),first=edge.pos.length;
     box((l+r)/2,-.188,front-.09,r-l,.367,.18,sand,stucco);
+    if(back===1)for(let j=first;j<edge.pos.length;j+=3)if(edge.pos[j+1]<-.37)edge.pos[j+1]+=.12;
   }
   for(let z of [1.8,2.85])box(-.25,-.23,z,5.78,.11,.09,0x343433);
   for(let x of [-3.06,2.56,-8.24,8.24,-4.65,4.16]){
@@ -560,18 +586,26 @@ function villa(){
   rail(-3.17,3.88,2.67,3.88);
   for(let x of [-3.17,2.67])rail(x,.9,x,3.88);
   for(let x of [-8.24,8.24])rail(x,-1,x,.9);
-  roof();interior();flush();
+  roof();interior();
+  // Close the ridge except at the two ventilation openings.
+  for(const [z0,z1] of [[roofCenter-ridgeSlot.depth,roofCenter],[roofCenter,roofCenter+ridgeSlot.depth]])
+    for(const [left,right] of [[-5.72,ridgeSlot.runs[0][0]],[ridgeSlot.runs[0][1],ridgeSlot.runs[1][0]],[ridgeSlot.runs[1][1],5.72]])
+      for(const [material,drop,color] of [[wood,.08,0x8b684a],[shingles,0,0xfff6ee],[roofBackingMaterial,.098,0xfff9eb]]){
+        const l=material===roofBackingMaterial?max(left,-4.57):left;
+        if(l<right)batch(material).quad(V(l,roofLevel(0,z0)-drop,z0),V(right,roofLevel(0,z0)-drop,z0),V(right,roofLevel(0,z1)-drop,z1),V(l,roofLevel(0,z1)-drop,z1),C(color),(right-l)/3,ridgeSlot.depth/2.65,l/3,0);
+      }
+  flush();
 }
 function roof(){
   // Hipped planes use physical roof-space UVs so every shingle course stays horizontal.
-  function slope(a,b,c,d,valley=false,front=false){
+  function slope(a,b,c,d,valley=false,front=false,rear=false){
     const axis=b.clone().sub(a).normalize(),len=a.distanceTo(b);
     let s=d.clone().sub(a).dot(axis),t=c.clone().sub(a).dot(axis);
     const run=sqrt(max(0,a.distanceToSquared(d)-s*s));
     for(let [mat,y,col] of [[wood,-.08,0x8b684a],[shingles,0,0xfff6ee]]){
       const bt=batch(mat),i=bt.pos.length/3;
       for(let [p,u,v] of [[a,0,0],[b,len,0],[c,t,run],[d,s,run]])
-        bt.vert(p.clone().add(V(0,y,0)),u/3,v/2.65,C(col));
+        bt.vert(p.clone().add(V(0,y,0)).add((rear||front)&&p.z===roofCenter?V(0,-ridgeSlot.depth*roofPitch,(rear?-1:1)*ridgeSlot.depth):V(0,0,0)),u/3,v/2.65,C(col));
       if(front){
         // Fan from the intersection to both hips, omitting the triangle
         // over the living room. Retain the soffit outside the front wall.
@@ -606,12 +640,12 @@ function roof(){
   }
   let A=V(-9.36,2.86,1.86),B=V(9.36,2.86,1.86),D=V(-9.36,2.86,-10.57),E=V(9.36,2.86,-10.57);
   let L=V(-5.72,4.72,-4.355),R=V(5.72,4.72,-4.355);
-  slope(A,B,R,L,false,true);slope(B,E,R,R);slope(E,D,L,R);slope(D,A,L,L);
+  slope(A,B,R,L,false,true);slope(B,E,R,R);slope(E,D,L,R,false,false,true);slope(D,A,L,L);
   cap(A,L);cap(B,R);cap(D,L);cap(E,R);
   // Raised ridge vent. Stop the common rafters behind the two sawn
   // gable ends and mitre the exposed fascia at the peak.
   const ridgeY=5.36,ventHalf=.89,ridgeX=6.06;
-  box(0,4.725,roofCenter,11.53,.28,1.27,0x241911);
+  box(0,4.98,roofCenter,11.53,.08,.30,0xb8ab91);
   for(const side of [-1,1]){
     for(let i=0;i<5;i++)box(0,4.57+i*.068,roofCenter+.66*side,11.64,.035,.09,0xf0bc83,wood);
     for(let x=-5.73;x<5.8;x+=.96)box(x,4.72,roofCenter+.66*side,.065,.38,.09,teak,wood);

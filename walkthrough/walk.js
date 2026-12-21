@@ -22,6 +22,9 @@ const views=[
 const buttons=[...document.querySelectorAll("nav button:not(#reset)"),...document.querySelectorAll("#bath-menu button")];
 let x,z,upstairs,yaw,pitch,home,dirty=true,last=0,overlook=false;
 let resolution=1,restoreAt=0;
+let engine;
+const gait=createGait();
+let gaitOffset={vertical:0,sway:0};
 const gl=renderer.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info');
 const software=info && /swiftshader|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
 let joystick={x:0,y:0},keys=new Set(),lookId=null,stickId=null;
@@ -35,7 +38,8 @@ function select(index){
   home=index;buttons.forEach((b,i)=>b.setAttribute('aria-current',String(i===index)));
 }
 function preset(index){
-  bathMenu(false);help(false);
+  gait.reset();gaitOffset={vertical:0,sway:0};
+  closeOverlays();
   let tx,ty,tz;
   [x,z,upstairs,tx,ty,tz]=views[index];
   wideLiving=index===2||(index>=12&&index<=16);overlook=index===0;wideBath=index>=6&&index<12;restoreAt=0;resize();
@@ -83,17 +87,23 @@ function move(dx,dz){
 }
 function freeLook(){if(home!==-1)select(-1);restoreAt=performance.now()+240;dirty=true;$('hint').style.opacity=0}
 function look(dx,dy){ yaw+=dx;pitch=clamp(pitch+dy,-1.46,1.46);freeLook() }
+function closeOverlays(){
+  for(const [id,control] of [['bath-menu','baths'],['guide','help'],['light-menu','lights'],['motion-menu','motion-settings']]){
+    $(id).hidden=true;$(control).setAttribute('aria-expanded','false');
+  }
+}
 function bathMenu(show){
-  if(show)help(false);
+  if(show)closeOverlays();
   $('bath-menu').hidden=!show;$('baths').setAttribute('aria-expanded',String(show));
 }
 function help(show){
-  if(show)bathMenu(false);
+  if(show)closeOverlays();
   $('guide').hidden=!show;$('help').setAttribute('aria-expanded',String(show))
 }
 $('baths').onclick=()=>bathMenu($('bath-menu').hidden);
 window.addEventListener('pointerdown',e=>{
   if(!e.target.closest('#baths,#bath-menu'))bathMenu(false);
+  if(!e.target.closest('#help,#guide'))help(false);
 });
 async function full(){
   try {if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
@@ -111,7 +121,7 @@ window.addEventListener('keydown',e=>{
   keys.add(key);
   if(!e.repeat){
     if(key==='h')help($('guide').hidden);
-    if(key==='escape'){help(false);bathMenu(false)}
+    if(key==='escape')closeOverlays();
     if(key==='f')full();
     if(key==='r')preset(0);
     if(/^[1-9]$/.test(key))preset(+key-1);
@@ -151,11 +161,19 @@ function resize(){
   camera.updateProjectionMatrix();
   resolution=min(devicePixelRatio,1.6,sqrt(2650000/(innerWidth*innerHeight)));
   if(renderer.getPixelRatio()!==resolution)renderer.setPixelRatio(resolution);
-  renderer.setSize(innerWidth,innerHeight,false);dirty=true;
+  renderer.setSize(innerWidth,innerHeight,false);
+  if(engine)engine.resize(Math.round(innerWidth*resolution),Math.round(innerHeight*resolution));
+  dirty=true;
 }
 window.addEventListener('resize',resize);
+canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();engine?.suspendForContextLoss();});
+canvas.addEventListener('webglcontextrestored',()=>{engine?.restoreContext();resize();dirty=true;});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){engine?.invalidate('visibility');dirty=true;}});
 function drawFrame(time){
   const dt=min(.09,(time-last)/1000);last=time;
+  const oldX=x,oldZ=z;
+  const previousGaitOffset=gaitOffset;
+  camera.position.y-=gaitOffset.vertical;
   const key=k=>Number(keys.has(k));
   let a=key('d')-key('a')+joystick.x,b=key('w')-key('s')-joystick.y;
   let horizontal=key('arrowright')-key('arrowleft'),vertical=key('arrowup')-key('arrowdown');
@@ -171,23 +189,23 @@ function drawFrame(time){
   doors(dt);
   let dy=floorY()+eye-camera.position.y;
   if(abs(dy)>.0001){camera.position.y+=dy*(1-exp(-(abs(dy)>1?2.25:12)*dt));dirty=true}
-  // Full resolution at rest, reduced fill cost on software renderers while moving.
-  if(software){
-    const desired=time<restoreAt?min(resolution,410/innerWidth):resolution;
-    if(renderer.getPixelRatio()!==desired){renderer.setPixelRatio(desired);dirty=true}
-  }
+  gaitOffset=gait.update(hypot(x-oldX,z-oldZ),dt,x,z,upstairs);
+  camera.position.y+=gaitOffset.vertical;
+  if(gaitOffset.vertical!==previousGaitOffset.vertical||gaitOffset.sway!==previousGaitOffset.sway)dirty=true;
   if(dirty){
-    camera.position.x=x;camera.position.z=z;
+    camera.position.x=x+cos(yaw)*gaitOffset.sway;camera.position.z=z+sin(yaw)*gaitOffset.sway;
     camera.rotation.set(pitch,-yaw,0,'YXZ');
-    renderer.render(scene,camera);
+    engine.invalidate('scene or camera');
     dirty=false;
   }
+  engine.render(time<restoreAt);
   requestAnimationFrame(drawFrame);
 }
 let lighting;
 async function start(){
 await prepareDaylight();
 lighting=createLighting();
+engine=new window.WalkthroughEngine(renderer,scene,camera,{software:!!software});
 resize();preset(0);
 // A single capture looking out from the deck supplies exterior reflections on the bay facade.
 let reflection=new T.PerspectiveCamera(102,1.5,.1,1500);

@@ -20,8 +20,14 @@
   <button id="lights" title="Lighting (L)" aria-label="Lighting" aria-controls="light-menu" aria-expanded="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zm0 3h6m-5 3h4"/></svg></button>
   <button id="baths" aria-controls="bath-menu" aria-expanded="false">Rooms <svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 1l5 5 5-5"/></svg></button>
   <button id="help" title="Controls (H)" aria-label="Controls" aria-expanded="false">?</button>
+  <button id="motion-settings" aria-label="Motion and sound" aria-controls="motion-menu" aria-expanded="false">⚙</button>
   <button id="full" title="Fullscreen (F)" aria-label="Fullscreen"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8V3H8 M12 3H17V8 M17 12V17H12 M8 17H3V12"/></svg></button>
 </aside>
+<section hidden id="motion-menu" aria-label="Motion and sound">
+  <h2>Motion and sound</h2>
+  <p><label><input type="checkbox" id="body-camera"> Body camera motion</label></p>
+  <p><label><input type="checkbox" id="footsteps"> Footstep sounds</label></p>
+</section>
 <section hidden id="bath-menu" aria-label="Bedrooms and bathrooms">
   <button>Bedroom 1 · Shower <b>7</b></button>
   <button>Bedroom 2 · Bath <b>8</b></button>
@@ -61,6 +67,7 @@
 <script src="probe.js"></script>
 <script src="reflections.js"></script>
 <script src="scene.js"></script>
+<script src="radiance.js"></script>
 <script src="villa.js"></script>
 <script src="surfaces.js"></script>
 <script src="island.js"></script>
@@ -68,7 +75,11 @@
 <script src="bathrooms.js"></script>
 <script src="custom.js"></script>
 <script src="daylight-runtime.js"></script>
+<script src="light-transport.js"></script>
 <script src="lighting.js"></script>
+<script src="engine.js"></script>
+<script src="footstep-data.js"></script>
+<script src="gait.js"></script>
 <script src="walk.js"></script>
 </body>
 </html>
